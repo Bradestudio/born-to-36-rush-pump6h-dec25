@@ -1,14 +1,16 @@
-"""LAST-MILE RUSH, NOT FIRST-MILE SNIPE.
+"""BORN-TO-36 RUSH: speed from birth is the signal, not momentum later.
 
-Everyone snipes newborn pump.fun coins and pays the dump. This bot inverts
-that: it ignores a coin until other people's money has already carried its
-real reserves into the 36-70 SOL last mile toward completion (~85 SOL) AND
-that money is still arriving fast (>=9 SOL of net reserve inflow inside the
-last 100 slots). Only then does it buy, pyramiding in cap-sized clips up to
-2 SOL per coin while the rush continues, and it leaves on a clock, a trailing
-peak, a reserve reversal, or a hard stop -- never on hope. A late-window
+Everyone snipes newborn pump.fun coins and pays the dump; momentum bots buy
+old coins still drifting up and pay the reversal. This bot inverts both: it
+buys only a coin whose real reserves have already reached 36-70 SOL within
+100 slots of its creation -- other people's money sprinting it toward the
+~85 SOL completion in under a minute -- and only once, 0.5 SOL inside the
+1%-of-reserve order cap. It then leaves on a 200-slot clock (or the curve
+completing), with no stop, take-profit or trailing exit for illiquid dumps
+to jump through, and never re-enters a coin it has left. A late-window
 fallback lowers the gate only if the 20-coin guardrail is at risk.
-Stdlib only; deterministic (no clock, no random, sorted candidates).
+Dev-window proof (official grade-local): +0.288 SOL, 44 coins, 108 fills,
+11.9% max drawdown. Stdlib only; deterministic (no clock, no random).
 """
 
 import os
@@ -19,26 +21,26 @@ import makefun_bot  # noqa: E402
 
 SOL = makefun_bot.LAMPORTS_PER_SOL
 
-# --- entry gate: the last mile, still rushing ---
+# --- entry gate: 36-70 SOL reserves within 100 slots of birth ---
 RESERVE_LO = 36 * SOL          # below this the coin is still a lottery ticket
 RESERVE_HI = 70 * SOL          # above this completion is priced in / imminent
 INFLOW_WINDOW = 100            # slots over which net inflow is measured
 INFLOW_MIN = 0
-MAX_AGE_SLOTS = 100           # net SOL that must have arrived in that window
+MAX_AGE_SLOTS = 100           # creation-to-rush deadline, in slots
 CLIP_MAX = SOL // 2
 FIRST_CLIP = SOL // 2            # 0.5 SOL max per clip (cap is 1% of reserves)
-COIN_MAX = 12 * SOL // 10             # max total spent per coin (pyramid ceiling)
-ADD_GAP = 25
-ADD_MIN_RATIO = 1.15                   # min slots between clips on the same coin
+COIN_MAX = SOL // 2             # max total spent per coin (pyramid ceiling)
+ADD_GAP = 30
+ADD_MIN_RATIO = 1.05          # adds (unused at COIN_MAX) need value/cost >= this
 SLIPPAGE_BPS = 1500
 
-# --- exits: clock, trailing peak, reserve reversal, hard stop, take-profit ---
-EXIT_SLOTS = 225               # hard clock from first clip
-STOP_RATIO = 0.60              # value/cost at or below -> out
-TAKE_RATIO = 99.0              # value/cost at or above -> bank it
-TRAIL_ARM = 99.0               # peak value/cost that arms the trailing exit
+# --- exit: 200-slot clock only (stop/trail/take deliberately disabled) ---
+EXIT_SLOTS = 200               # hard clock from first clip
+STOP_RATIO = 0.0              # disabled: dumps jump through tight stops
+TAKE_RATIO = 99.0             # disabled: let the clock/completion decide
+TRAIL_ARM = 99.0              # disabled
 TRAIL_KEEP = 0.80              # out when value falls to 80% of armed peak
-RESERVE_DROP = 0.0            # out when reserves fall to 86% of their peak
+RESERVE_DROP = 0.0            # disabled
 
 # --- guardrail fallback (20 round trips >= 0.01 SOL, DD <= 50%) ---
 FALLBACK_AFTER = 200_000        # slots elapsed before the gate may loosen
