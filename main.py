@@ -23,24 +23,25 @@ SOL = makefun_bot.LAMPORTS_PER_SOL
 RESERVE_LO = 36 * SOL          # below this the coin is still a lottery ticket
 RESERVE_HI = 70 * SOL          # above this completion is priced in / imminent
 INFLOW_WINDOW = 100            # slots over which net inflow is measured
-INFLOW_MIN = 15 * SOL           # net SOL that must have arrived in that window
+INFLOW_MIN = 0
+MAX_AGE_SLOTS = 100           # net SOL that must have arrived in that window
 CLIP_MAX = SOL // 2
-FIRST_CLIP = 15 * SOL // 100            # 0.5 SOL max per clip (cap is 1% of reserves)
-COIN_MAX = 1 * SOL             # max total spent per coin (pyramid ceiling)
+FIRST_CLIP = SOL // 2            # 0.5 SOL max per clip (cap is 1% of reserves)
+COIN_MAX = SOL // 2             # max total spent per coin (pyramid ceiling)
 ADD_GAP = 30
 ADD_MIN_RATIO = 1.05                   # min slots between clips on the same coin
 SLIPPAGE_BPS = 1500
 
 # --- exits: clock, trailing peak, reserve reversal, hard stop, take-profit ---
-EXIT_SLOTS = 40               # hard clock from first clip
-STOP_RATIO = 0.72              # value/cost at or below -> out
-TAKE_RATIO = 2.20              # value/cost at or above -> bank it
-TRAIL_ARM = 1.25               # peak value/cost that arms the trailing exit
+EXIT_SLOTS = 200               # hard clock from first clip
+STOP_RATIO = 0.0              # value/cost at or below -> out
+TAKE_RATIO = 99.0              # value/cost at or above -> bank it
+TRAIL_ARM = 99.0               # peak value/cost that arms the trailing exit
 TRAIL_KEEP = 0.80              # out when value falls to 80% of armed peak
-RESERVE_DROP = 0.86            # out when reserves fall to 86% of their peak
+RESERVE_DROP = 0.0            # out when reserves fall to 86% of their peak
 
 # --- guardrail fallback (20 round trips >= 0.01 SOL, DD <= 50%) ---
-FALLBACK_AFTER = 90_000        # slots elapsed before the gate may loosen
+FALLBACK_AFTER = 200_000        # slots elapsed before the gate may loosen
 FALLBACK_RESERVE_LO = 14 * SOL
 FALLBACK_INFLOW_MIN = 3 * SOL
 FALLBACK_CLIP = SOL // 10      # 0.1 SOL: enough for the round-trip bar
@@ -60,9 +61,7 @@ def inflow(mint, slot, reserve):
             base = r
         else:
             break
-    if base is None:
-        return 0
-    return reserve - base
+    return reserve - (base if base is not None else 0)
 
 
 def remember(mint, slot, reserve):
@@ -152,6 +151,9 @@ def on_batch(state, batch):
         reserve = curve.real_quote_reserves
         if not (lo <= reserve <= RESERVE_HI):
             continue
+        if not fallback:
+            if curve.created_slot is None or slot - curve.created_slot > MAX_AGE_SLOTS:
+                continue
         flow = inflow(mint, slot, reserve)
         if flow < need:
             continue
