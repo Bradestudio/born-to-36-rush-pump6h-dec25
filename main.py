@@ -23,14 +23,16 @@ SOL = makefun_bot.LAMPORTS_PER_SOL
 RESERVE_LO = 36 * SOL          # below this the coin is still a lottery ticket
 RESERVE_HI = 70 * SOL          # above this completion is priced in / imminent
 INFLOW_WINDOW = 100            # slots over which net inflow is measured
-INFLOW_MIN = 9 * SOL           # net SOL that must have arrived in that window
-CLIP_MAX = SOL // 2            # 0.5 SOL max per clip (cap is 1% of reserves)
-COIN_MAX = 2 * SOL             # max total spent per coin (pyramid ceiling)
-ADD_GAP = 12                   # min slots between clips on the same coin
+INFLOW_MIN = 15 * SOL           # net SOL that must have arrived in that window
+CLIP_MAX = SOL // 2
+FIRST_CLIP = 15 * SOL // 100            # 0.5 SOL max per clip (cap is 1% of reserves)
+COIN_MAX = 1 * SOL             # max total spent per coin (pyramid ceiling)
+ADD_GAP = 30
+ADD_MIN_RATIO = 1.05                   # min slots between clips on the same coin
 SLIPPAGE_BPS = 1500
 
 # --- exits: clock, trailing peak, reserve reversal, hard stop, take-profit ---
-EXIT_SLOTS = 250               # hard clock from first clip
+EXIT_SLOTS = 40               # hard clock from first clip
 STOP_RATIO = 0.72              # value/cost at or below -> out
 TAKE_RATIO = 2.20              # value/cost at or above -> bank it
 TRAIL_ARM = 1.25               # peak value/cost that arms the trailing exit
@@ -74,6 +76,15 @@ def remember(mint, slot, reserve):
         samples.pop(0)
 
 
+def hold_ratio(state, mint):
+    curve = state.curves.get(mint)
+    hold = state.positions.get(mint)
+    if curve is None or hold is None or hold.cost_lamports <= 0 or curve.virtual_token_reserves <= 0:
+        return 0.0
+    value = curve.virtual_quote_reserves * hold.token_amount // curve.virtual_token_reserves
+    return value / hold.cost_lamports
+
+
 def on_batch(state, batch):
     global start_slot
     slot = state.slot
@@ -114,6 +125,8 @@ def on_batch(state, batch):
             or (meta["peak_ratio"] >= TRAIL_ARM and ratio <= meta["peak_ratio"] * TRAIL_KEEP)
             or curve.real_quote_reserves <= meta["peak_reserve"] * RESERVE_DROP
         )
+        if leave:
+            meta["exited"] = True
         if leave and len(orders) < caps["max_orders_per_batch"] and free >= tx:
             orders.append({"side": "sell", "mint": mint,
                            "token_amount": hold.token_amount,
@@ -144,6 +157,10 @@ def on_batch(state, batch):
             continue
         held = mint in state.positions
         meta = info.get(mint)
+        if meta is not None and meta.get("exited") and not held:
+            continue
+        if held and meta is not None and hold_ratio(state, mint) < ADD_MIN_RATIO:
+            continue
         if held and meta is not None:
             if slot - meta["last_buy"] < ADD_GAP or meta["spent"] >= COIN_MAX:
                 continue
@@ -161,7 +178,7 @@ def on_batch(state, batch):
         cap = state.max_buy_lamports(mint)
         meta = info.get(mint)
         spent = meta["spent"] if meta else 0
-        clip_cap = FALLBACK_CLIP if (fallback and not held) else CLIP_MAX
+        clip_cap = FALLBACK_CLIP if (fallback and not held) else (CLIP_MAX if held else FIRST_CLIP)
         amount = min(cap, clip_cap, COIN_MAX - spent)
         if amount < SOL // 100:  # below the 0.01 SOL round-trip bar: pointless
             continue
