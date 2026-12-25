@@ -27,14 +27,14 @@ INFLOW_MIN = 0
 MAX_AGE_SLOTS = 100           # net SOL that must have arrived in that window
 CLIP_MAX = SOL // 2
 FIRST_CLIP = SOL // 2            # 0.5 SOL max per clip (cap is 1% of reserves)
-COIN_MAX = SOL // 2             # max total spent per coin (pyramid ceiling)
-ADD_GAP = 30
-ADD_MIN_RATIO = 1.05                   # min slots between clips on the same coin
+COIN_MAX = 12 * SOL // 10             # max total spent per coin (pyramid ceiling)
+ADD_GAP = 25
+ADD_MIN_RATIO = 1.15                   # min slots between clips on the same coin
 SLIPPAGE_BPS = 1500
 
 # --- exits: clock, trailing peak, reserve reversal, hard stop, take-profit ---
-EXIT_SLOTS = 200               # hard clock from first clip
-STOP_RATIO = 0.0              # value/cost at or below -> out
+EXIT_SLOTS = 225               # hard clock from first clip
+STOP_RATIO = 0.60              # value/cost at or below -> out
 TAKE_RATIO = 99.0              # value/cost at or above -> bank it
 TRAIL_ARM = 99.0               # peak value/cost that arms the trailing exit
 TRAIL_KEEP = 0.80              # out when value falls to 80% of armed peak
